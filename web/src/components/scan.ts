@@ -20,9 +20,9 @@
  * them and check it.
  *
  * **A separation that would not solve is a hole, not a failure.** Stretching a
- * polar bond with the spin state held fixed loses the solution - hydrogen
- * fluoride's does from 1.89 Angstrom out - and the energy that comes back
- * jumps by most of a Hartree. Those points still arrive, so they are kept out
+ * bond with the spin state held fixed can lose the solution - fluorine's and
+ * nitric oxide's far ends still do, after the engine's second try - and the
+ * energy that comes back jumps by most of a Hartree. Those points still arrive, so they are kept out
  * of what sets the vertical scale, without which the real curve collapses into
  * a line, and the line is broken across them rather than drawn through them.
  *
@@ -119,8 +119,11 @@ export const SCAN_POINTS = 27;
  *   ({@link lowestPoint}).
  * - **N2** and **O2** are the ones with a pi level to tell from a sigma level,
  *   and oxygen is the one with two sets of lines, its pi* half filled.
- * - **HF** stops short of 1.8 Angstrom on purpose: past 1.89 the fixed spin
- *   state loses the solution and the points that come back are noise.
+ * - **HF** stops short of 1.8 Angstrom on purpose: past 1.89 the ordinary SCF
+ *   loses the closed shell, and the points there are only solved by the
+ *   engine's second try (`dft-core/src/scan.rs`), whose occupations can
+ *   disagree with the density they belong to (`docs/dev-notes.md`, "中性の
+ *   スキャンの解き直し").
  */
 export const SCAN_PRESETS: ScanPreset[] = [
   { id: 'h2', z: [1, 1], from: 0.4, to: 3.0, points: SCAN_POINTS },
@@ -768,9 +771,9 @@ function curveLabel(key: string, level: ScanLevel, species: string, twoSpins: bo
 /**
  * A linear energy-to-height map, from the values that are worth scaling to.
  *
- * Only the separations that solved are passed in. Hydrogen fluoride's stop
- * solving past 1.89 Angstrom and the energies that come back are most of a
- * Hartree away, which is several times the whole of the well: scaled to include
+ * Only the separations that solved are passed in. Where a stretched bond stops
+ * solving (fluorine's far end, even after the engine's second try) the
+ * energies that come back can be most of a Hartree away, which is several times the whole of the well: scaled to include
  * them, the curve everyone came to see is a flat line.
  */
 function scaleOf(

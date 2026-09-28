@@ -25,14 +25,15 @@
 //!   it in the other direction has to give the same curve - and starting each
 //!   one afresh is what makes that true. At 27 points it costs nothing worth
 //!   saving.
-//! * **The charge is the one the atoms were placed with**, at every point. A
-//!   charged point that the ordinary SCF cannot settle is solved once more with
-//!   the driver's persistent settings: a cation with one hole in a pi shell
-//!   (Cl2+, HCl+) otherwise oscillates at every separation and the whole curve
-//!   is a gap, and with them it is not (docs/v7, "V7-0 で入ったもの"). A neutral
-//!   point never gets the second try, so a neutral scan is exactly what it was
-//!   before ions existed - hydrogen fluoride still stops converging past
-//!   1.89 Angstrom.
+//! * **The charge is the one the atoms were placed with**, at every point.
+//! * **A point the ordinary SCF cannot settle is solved once more** with the
+//!   driver's persistent settings. A cation with one hole in a pi shell (Cl2+,
+//!   HCl+) otherwise oscillates at every separation and the whole curve is a
+//!   gap (docs/v7, "V7-0 で入ったもの"); a stretched single bond (Cl2, F2)
+//!   brings its sigma* down to the pi* it sits above, and from there the
+//!   ordinary SCF swaps electrons between the two and the far end of the curve
+//!   is holes (dev-notes, "中性のスキャンの解き直し"). A point that converges the
+//!   first time is untouched, so the second try only ever fills a gap.
 //!
 //! What comes back per point is the total energy and the ladder of levels, with
 //! the degenerate ones grouped ([`ScanLevel::count`]). The grouping is not
@@ -223,8 +224,7 @@ fn solve_at(
         }
     };
     let mut result = run(&ScfOptions::default());
-    // Only for an ion (see the module note): a neutral scan stays as it was.
-    if !result.converged && system.molecule.charge != 0 {
+    if !result.converged {
         result = run(&DriverOptions::default().persistent_scf);
     }
     Some((system, result))
@@ -544,6 +544,31 @@ mod tests {
         let system = System::build(molecule, BasisKind::Sto3g, SCAN_GRID).unwrap();
         let plain = scf::run_unrestricted(&system, &ScfOptions::default());
         assert!(!plain.converged, "Cl2+ converged unaided; this no longer tests the retry");
+    }
+
+    /// The same second try for a neutral pair. Hydrogen fluoride held as a
+    /// closed shell loses the ordinary SCF from 1.89 Angstrom out, which was the
+    /// far end of its curve as holes; now it is not (dev-notes, "中性のスキャンの
+    /// 解き直し").
+    #[test]
+    fn a_stretched_neutral_bond_is_solved_past_where_the_ordinary_scf_gives_up() {
+        // From the bond, as the figure walks it, since the short end is where
+        // the state is chosen: 0.95, 1.2, ... 1.95, 2.2 Angstrom.
+        let points = scan([1, 9], 0.95, 2.2, 6);
+        assert_eq!(points.len(), 6);
+        for point in &points {
+            assert!(point.converged, "at {} Bohr", point.distance);
+            assert!(point.levels.iter().all(|level| level.spin == 0), "still the closed shell");
+        }
+        // Pulling further still costs energy past the bottom of the well, on
+        // both sides of 1.89: the retry has not landed on something that falls
+        // away.
+        assert!(points[1..].windows(2).all(|pair| pair[1].energy > pair[0].energy));
+
+        let molecule = diatomic([1, 9], [0, 0], 2.2 * BOHR_PER_ANGSTROM).unwrap();
+        let system = System::build(molecule, BasisKind::Sto3g, SCAN_GRID).unwrap();
+        let plain = scf::run_restricted(&system, &ScfOptions::default());
+        assert!(!plain.converged, "HF converged unaided; this no longer tests the retry");
     }
 
     #[test]
